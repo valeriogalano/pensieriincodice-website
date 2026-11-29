@@ -71,9 +71,10 @@ Lo script dell'episodio sta in `data/scripts/PICNNN.yml`; se manca, chiedilo inv
 lavorare senza.
 
 L'articolo dell'episodio (`content/blog/episodio-NNN.md`, con `episode: NNN` nel frontmatter)
-non si scrive qui e non nasce da solo: si scrive dallo script a fine montaggio, in una sessione
-Claude Code con i token dell'abbonamento, e dispatch lo porta qui con una PR (`publish=N`, dopo
-`article.py --export-prompt` e `--import-text`). Quando esiste, la pagina
+non nasce da solo: si scrive dallo script insieme alla pagina dell'episodio, con
+`strumenti/articolo.py` del repo `pensieriincodice-studio` (passo 18 del suo `docs/runbook.md`),
+che lo controlla e lo salva qui. Va nella stessa PR della pagina. Le Community Edition non lo hanno.
+Quando esiste, la pagina
 episodio mostra la card «Leggi l'articolo» al posto dell'accordion con lo script; quando manca,
 resta l'accordion.
 
