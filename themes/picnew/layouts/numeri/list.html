@@ -1,0 +1,103 @@
+{{ define "main" }}
+{{- $sources := slice (dict "key" "op3" "name" "OP3") (dict "key" "spotify" "name" "Spotify") (dict "key" "youtube" "name" "YouTube") -}}
+{{- /* Una tacca del misuratore vale 50 ascolti */ -}}
+{{- $unit := 50 -}}
+{{- $months := slice -}}
+{{- range sort hugo.Data.ascolti "mese" -}}
+  {{- $row := . -}}
+  {{- $values := slice -}}
+  {{- $missing := false -}}
+  {{- range $sources -}}
+    {{- $value := index $row .key -}}
+    {{- if eq $value nil -}}{{- $missing = true -}}{{- end -}}
+    {{- $values = $values | append (dict "key" .key "name" .name "text" (cond (eq $value nil) "in arrivo" (string $value))) -}}
+  {{- end -}}
+  {{- $date := time.AsTime (printf "%s-01" .mese) -}}
+  {{- $months = $months | append (dict "date" $date "total" (add .op3 (.spotify | default 0) (.youtube | default 0)) "values" $values "missing" $missing) -}}
+{{- end -}}
+{{- $shown := last 13 $months -}}
+{{- $peak := 0 -}}
+{{- range $shown }}{{ $peak = math.Max $peak .total }}{{ end -}}
+{{- $top := mul 250 (math.Ceil (div (float $peak) 250)) -}}
+{{- $latest := index (last 1 $shown) 0 -}}
+
+<div class="max-w-3xl mx-auto">
+    <h1 class="text-4xl font-extrabold tracking-tight mb-2">{{ .Title }}</h1>
+    <p class="text-pod-gray mb-10">{{ .Description }}</p>
+
+    <section class="meter mb-6" aria-label="Ascolti degli ultimi {{ len $shown }} mesi">
+        <div class="meter-readout" aria-live="polite">
+            <p>
+                <span class="meter-total" data-meter="total">{{ $latest.total }}</span>
+                <span class="text-pod-gray">ascolti a <span data-meter="month">{{ $latest.date | time.Format "January 2006" }}</span><span data-meter="missing"{{ if not $latest.missing }} hidden{{ end }}> (parziale)</span></span>
+            </p>
+            <dl>
+                {{ range $latest.values }}
+                <div><dt><i class="meter-{{ .key }}"></i>{{ .name }}</dt><dd data-meter="{{ .key }}">{{ .text }}</dd></div>
+                {{ end }}
+            </dl>
+        </div>
+
+        <div class="meter-plot" style="--steps: {{ div $top $unit }}">
+            {{ range seq 500 500 (int $top) }}
+            <span class="meter-line" style="--at: {{ div . $unit }}" aria-hidden="true">{{ . }}</span>
+            {{ end }}
+            {{ range $i, $month := $shown }}
+            {{- $label := printf "%s: %d ascolti" ($month.date | time.Format "January 2006") (int $month.total) -}}
+            {{- range $month.values }}{{ $label = printf "%s, %s %s" $label .name .text }}{{ end }}
+            <button type="button" class="meter-month" aria-label="{{ $label }}" aria-pressed="{{ eq (add $i 1) (len $shown) }}"
+                data-month="{{ $month.date | time.Format "January 2006" }}" data-total="{{ $month.total }}" data-missing="{{ $month.missing }}"
+                {{ range $month.values }}data-{{ .key }}="{{ .text }}" {{ end }}>
+                <span class="meter-column">
+                    {{ range $month.values }}{{ if ne .text "in arrivo" }}
+                    <i class="meter-{{ .key }}" style="--n: {{ math.Max 1 (math.Round (div (float .text) $unit)) }}"></i>
+                    {{ end }}{{ end }}
+                </span>
+                <span class="meter-label">{{ $month.date | time.Format "Jan" }}{{ if or (eq $i 0) (eq $month.date.Month 1) }}<small>{{ $month.date.Year }}</small>{{ end }}</span>
+            </button>
+            {{ end }}
+        </div>
+        <p class="text-xs text-pod-gray mt-4">Ogni tacca vale circa {{ $unit }} ascolti.</p>
+    </section>
+
+    <details class="mb-12 text-sm">
+        <summary class="cursor-pointer text-pod-gray hover:text-pod-orange">Tutti i valori in tabella</summary>
+        <table class="w-full mt-4">
+            <thead>
+                <tr class="text-left text-pod-gray">
+                    <th scope="col" class="py-2 font-semibold">Mese</th>
+                    {{ range $sources }}<th scope="col" class="py-2 font-semibold text-right">{{ .name }}</th>{{ end }}
+                    <th scope="col" class="py-2 font-semibold text-right">Totale</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range collections.Reverse $months }}
+                <tr class="border-t border-white/5">
+                    <th scope="row" class="py-2 text-left font-normal">{{ .date | time.Format "Jan 2006" }}</th>
+                    {{ range .values }}<td class="py-2 text-right tabular-nums">{{ .text }}</td>{{ end }}
+                    <td class="py-2 text-right tabular-nums font-bold">{{ .total }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+    </details>
+
+    <div class="prose max-w-none">
+        {{ .Content }}
+    </div>
+</div>
+
+<script>
+(() => {
+    const meter = document.querySelector('.meter');
+    const months = [...meter.querySelectorAll('.meter-month')];
+    const field = name => meter.querySelector(`[data-meter="${name}"]`);
+    const show = month => {
+        months.forEach(other => other.setAttribute('aria-pressed', other === month));
+        for (const name of ['month', 'total', 'op3', 'spotify', 'youtube']) field(name).textContent = month.dataset[name];
+        field('missing').hidden = month.dataset.missing !== 'true';
+    };
+    months.forEach(month => ['pointerenter', 'focus', 'click'].forEach(type => month.addEventListener(type, () => show(month))));
+})();
+</script>
+{{ end }}
