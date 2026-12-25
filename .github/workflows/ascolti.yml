@@ -1,0 +1,53 @@
+name: Update monthly listening stats
+
+on:
+  # OP3 months are in UTC: on the 3rd the previous month is complete
+  schedule:
+    - cron: '17 6 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Fetch the missing months' OP3 downloads
+        run: node scripts/ascolti.mjs
+        env:
+          OP3_TOKEN: ${{ secrets.OP3_TOKEN }}
+
+      # No force push: on a second run it would overwrite values already added to the branch.
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "Nothing to update"
+            exit 0
+          fi
+          month=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
+          branch="stats/$month"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore: add listening stats for $month"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --assignee "$GITHUB_REPOSITORY_OWNER" \
+            --title "Listening stats for $month" \
+            --body "## Summary
+
+          OP3 downloads up to $month are in \`data/ascolti.json\`. Before merging, replace the \`null\` values:
+
+          - \`spotify\`: the month's streams from [Spotify for Creators](https://creators.spotify.com/analytics/show/5YEceJXlDE8st36dtgcjJJ/overview), bottom of the page, detailed streams count, custom date range
+          - \`youtube\`: the month's views from [YouTube Studio](https://studio.youtube.com/channel/UCCqwQ-WO4Mgz9-xUVZjKEYQ/analytics/hub_overview/explore?entity_type=CHANNEL&entity_id=UCCqwQ-WO4Mgz9-xUVZjKEYQ&ur_dimensions=CREATOR_CONTENT_TYPE&ur_values=%27VIDEO_ON_DEMAND%27&ur_inclusive_starts=&ur_exclusive_ends=&time_period=lifetime&explore_type=TABLE_AND_CHART&metrics_computation_type=DELTA&metric=EXTERNAL_VIEWS&granularity=MONTH&t_metrics=EXTERNAL_VIEWS&t_metrics=EXTERNAL_WATCH_TIME&dimension=MONTH&o_column=MONTH&o_direction=ANALYTICS_ORDER_DIRECTION_DESC), already filtered to exclude Shorts"
